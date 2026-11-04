@@ -32,6 +32,12 @@ para abrir a bandeja e ajustar separadamente a janela ativa e as inativas.
 - **IPC** — controle por atalhos ou scripts.
 - Não altera nenhum arquivo de configuração; só opções de runtime do Hyprland.
 
+## Prints
+
+| Opaco | Transparente | OSD (rodinha no ícone) |
+|:-----:|:------------:|:----------------------:|
+| ![Bandeja em 100%](screenshots/tray-opaque.png) | ![Bandeja em 85% / 70%](screenshots/tray-transparent.png) | ![OSD](screenshots/osd.png) |
+
 ## Instalação
 
 ```sh

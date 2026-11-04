@@ -33,6 +33,12 @@ separately.
 - **IPC** — drive it from keybindings or scripts.
 - No config files are touched; it only changes runtime Hyprland options.
 
+## Screenshots
+
+| Opaque | Transparent | OSD (scroll on the icon) |
+|:------:|:-----------:|:------------------------:|
+| ![Tray at 100%](screenshots/tray-opaque.png) | ![Tray at 85% / 70%](screenshots/tray-transparent.png) | ![OSD](screenshots/osd.png) |
+
 ## Requirements
 
 - Omarchy with the Quickshell-based Omarchy Shell (`omarchy plugin` command available)
@@ -165,6 +171,7 @@ the widget re-applies the value whenever Hyprland emits `configreloaded`.
 manifest.json    Omarchy plugin manifest (bar-widget, entry point Panel.qml)
 Panel.qml        Bar icon + tray: UI, keyboard navigation, IPC, persistence
 preview.png      Screenshot of the tray
+screenshots/     Opaque tray, transparent tray and OSD
 SUBMISSION.md    Community plugin submission notes
 CHANGELOG.md     Release history
 ```
