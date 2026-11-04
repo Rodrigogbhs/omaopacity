@@ -1,5 +1,17 @@
 # Changelog
 
+## 1.1.0 — 2026-11-04
+
+- New volume-style tray (left click on the icon), built with Omarchy's own
+  panel components: on/off switch, separate sliders for the focused and
+  unfocused windows, presets row and full keyboard navigation.
+- Scroll now moves both values while keeping their difference.
+- Left click opens the tray (was: reset to 100%).
+- New settings: `presets`. New IPC: `active`, `inactive`, `open`, `close`, `panel`;
+  `get` now prints `<active> <inactive>`.
+- State file migrates automatically from the 1.0 format.
+- Entry point renamed from `BarWidget.qml` to `Panel.qml`.
+
 ## 1.0.0 — 2026-11-04
 
 - First public release.
