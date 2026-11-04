@@ -1,0 +1,22 @@
+{
+  "schemaVersion": 1,
+  "id": "io.github.rodrigogbhs.omaopacity",
+  "name": "OmaOpacity",
+  "version": "1.0.0",
+  "author": "Rodrigo Guimaraes",
+  "license": "MIT",
+  "description": "Control global window opacity from the Omarchy bar: scroll over the icon to make windows more or less transparent.",
+  "kinds": [
+    "bar-widget"
+  ],
+  "entryPoints": {
+    "barWidget": "BarWidget.qml"
+  },
+  "barWidget": {
+    "displayName": "OmaOpacity",
+    "description": "Scroll to adjust window opacity",
+    "category": "System",
+    "allowMultiple": false,
+    "defaultSection": "right"
+  }
+}
