@@ -1,3 +1,6 @@
 .shot.png
 .crop.png
 *.bak*
+
+__pycache__/
+*.py[cod]

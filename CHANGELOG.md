@@ -1,5 +1,26 @@
 # Changelog
 
+## 1.2.0 — 2026-12-01
+
+- Share one throttled controller across monitors and preserve the final slider
+  value; bound process and file-lock waits and check every compositor reply.
+- Select Lua or Hyprlang before writing; no speculative Lua call on legacy.
+- Move compositor operations into a Python standard-library helper with atomic
+  private persistence, legacy state migration and partial-failure rollback.
+- Capture exact compositor baselines and expose acknowledged explicit restore;
+  pause reapplication after restore. First use follows the current theme.
+- Follow the shell language live (English/Brazilian Portuguese), localize numbers
+  and keep user-provided names and errors in plain-text UI sinks.
+- Add named pair profiles, manual Focus preset, optional bar percentage and
+  expandable native settings for step, minimum, OSD, blur and application rules.
+- Add exact-class absolute Lua rules with owned handles and individual removal;
+  keep legacy app rules unavailable rather than deleting unrelated rules.
+- Keep plugin ID, existing IPC commands and inline settings compatible. Add
+  `status`, `restore`, profile, blur and app IPC commands.
+- Add Python regression tests, QML syntax/runtime smoke checks and GitHub Actions.
+- Document Python 3.10+, real validation evidence, asynchronous IPC semantics,
+  safe removal, compatibility limits and official marketplace verification.
+
 ## 1.1.0 — 2026-11-04
 
 - New volume-style tray (left click on the icon), built with Omarchy's own

@@ -2,10 +2,10 @@
   "schemaVersion": 1,
   "id": "io.github.rodrigogbhs.omaopacity",
   "name": "OmaOpacity",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "author": "Rodrigo Guimaraes",
   "license": "MIT",
-  "description": "Control global window opacity from the Omarchy bar with a volume-style tray: separate sliders for the focused and unfocused windows, presets and scroll-to-adjust.",
+  "description": "Window opacity with checked Hyprland transactions, profiles, safe restoration and optional Lua application rules.",
   "kinds": [
     "bar-widget"
   ],

@@ -5,202 +5,66 @@ import Quickshell.Hyprland
 import qs.Commons
 import qs.Commons as Commons
 import qs.Ui
+import "core" as Core
 
-// OmaOpacity — controle de opacidade global das janelas no estilo da bandeja
-// de volume do Omarchy.
-//
-// Barra:
-//   rodinha ↑/↓    +/- step% (ativa e inativas juntas, mantendo a diferença)
-//   clique esq.    abre/fecha a bandeja
-//   clique dir.    alterna entre 100% e os últimos valores usados
-//
-// Bandeja:
-//   switch         transparência ligada/desligada (mesmo que o clique direito)
-//   ATIVA          slider da janela com foco   (decoration:active_opacity)
-//   INATIVAS       slider das demais janelas   (decoration:inactive_opacity)
-//   presets        aplica o valor nas duas de uma vez
-//   teclado        j/k ou ↑/↓ escolhe a linha · h/l ou ←/→ ajusta
-//                  Enter alterna · Esc fecha
-//
-// IPC: omarchy-shell omaopacity up|down|reset|toggle|set <n>|active <n>|
-//      inactive <n>|get|open|close|panel
+// The tray stays deliberately small; all monitors use the same controller.
 Panel {
   id: root
   moduleName: "omaopacity"
   manageIpc: false
 
-  readonly property int step: Math.max(1, Number(setting("step", 5)) || 5)
-  readonly property int minPercent: Math.max(5, Math.min(100, Number(setting("min", 20)) || 20))
+  readonly property var manager: Core.Controller
+  readonly property int step: manager.step
+  readonly property int minPercent: manager.minPercent
   readonly property int maxPercent: 100
-  readonly property bool showOsd: setting("osd", true) !== false
-  readonly property var presets: {
-    var p = setting("presets", [100, 90, 80, 70, 60])
-    return Array.isArray(p) && p.length > 0 ? p : [100, 90, 80, 70, 60]
-  }
-
-  property int activePercent: 100
-  property int inactivePercent: 100
-  property int lastActive: 90
-  property int lastInactive: 85
+  readonly property var presets: manager.presets
+  readonly property int activePercent: manager.activePercent
+  readonly property int inactivePercent: manager.inactivePercent
+  readonly property bool transparent: manager.transparent
   property real wheelAccumulator: 0
-  property bool loaded: false
-
-  readonly property bool transparent: activePercent < 100 || inactivePercent < 100
-  readonly property string statePath: (Quickshell.env("XDG_STATE_HOME") || (Quickshell.env("HOME") + "/.local/state")) + "/omaopacity"
-
-  // Cursor do teclado na bandeja: "header" (switch), "active", "inactive", "presets".
   property bool cursorActive: false
   property string focusRow: "active"
   property int presetIndex: 0
-  readonly property var rows: ["header", "active", "inactive", "presets"]
+  property bool details: false
+  property bool attached: false
+  readonly property var rows: ["header", "active", "inactive", "presets", "settings"]
 
   implicitWidth: button.implicitWidth
   implicitHeight: button.implicitHeight
+  Commons.Translations { id: strings; directory: Qt.resolvedUrl("i18n") }
+  Component.onCompleted: { attached = true; manager.attach(root, settings) }
+  Component.onDestruction: manager.detach(root)
+  onSettingsChanged: if (attached) manager.configure(settings)
+  onOpenedChanged: if (!opened) { cursorActive = false; details = false }
 
-  onOpenedChanged: if (!opened) cursorActive = false
-
-  // ---------- lógica ----------
-
-  function clamp(v) {
-    return Math.max(minPercent, Math.min(maxPercent, Math.round(Number(v) || 0)))
-  }
-
-  function icon() {
-    if (!transparent) return "󰖌"
-    return activePercent <= 50 ? "󰖐" : "󰖎"
-  }
-
+  function clamp(v) { return manager.clamp(v) }
+  function icon() { return manager.icon() }
   function describe(a, i) {
-    if (a >= 100 && i >= 100) return "Opaco"
-    if (a === i) return a + "% · transparente"
-    return "Ativa " + a + "% · inativas " + i + "%"
+    if (a >= 100 && i >= 100) return strings.t("opaque")
+    return strings.t("pair").arg(Commons.I18n.formatNumber(a)).arg(Commons.I18n.formatNumber(i))
   }
-
-  function apply() {
-    var a = (activePercent / 100).toFixed(2)
-    var i = (inactivePercent / 100).toFixed(2)
-    Quickshell.execDetached([
-      "hyprctl", "eval",
-      "hl.config({ decoration = { active_opacity = " + a + ", inactive_opacity = " + i + " } })"
-    ])
-    if (!Hyprland.usingLua) {
-      Quickshell.execDetached(["hyprctl", "keyword", "decoration:active_opacity", a])
-      Quickshell.execDetached(["hyprctl", "keyword", "decoration:inactive_opacity", i])
-    }
-  }
-
-  function osd() {
-    if (!showOsd || opened) return
-    Quickshell.execDetached(["omarchy-shell", "osd", "show",
-      JSON.stringify({ icon: icon(), message: "Opacidade", value: activePercent, max: 100, progressText: activePercent + "%" })])
-  }
-
-  function setPair(a, i, withOsd) {
-    activePercent = clamp(a)
-    inactivePercent = clamp(i)
-    if (transparent) {
-      lastActive = activePercent
-      lastInactive = inactivePercent
-    }
-    apply()
-    save()
-    if (withOsd) osd()
-  }
-
-  // Move as duas juntas preservando a diferença entre ativa e inativas.
-  function shift(delta, withOsd) {
-    var a = clamp(activePercent + delta)
-    var moved = a - activePercent
-    setPair(a, inactivePercent + moved, withOsd)
-  }
-
-  function setBoth(v, withOsd) { setPair(v, v, withOsd) }
-
-  function toggleTransparency() {
-    if (transparent) setPair(100, 100, true)
-    else setPair(lastActive, lastInactive, true)
-  }
-
-  function save() {
-    if (!loaded) return
-    stateFile.setText(JSON.stringify({
-      active: activePercent, inactive: inactivePercent,
-      lastActive: lastActive, lastInactive: lastInactive
-    }) + "\n")
-  }
-
+  function setPair(a, i, osd) { manager.setPair(a, i, osd) }
+  function setBoth(v, osd) { setPair(v, v, osd) }
+  function shift(delta, osd) { manager.shift(delta, osd) }
+  function toggleTransparency() { manager.toggleTransparency() }
   function adjustRow(dir) {
     if (focusRow === "active") setPair(activePercent + dir * step, inactivePercent, false)
     else if (focusRow === "inactive") setPair(activePercent, inactivePercent + dir * step, false)
     else if (focusRow === "presets") presetIndex = Math.max(0, Math.min(presets.length - 1, presetIndex + dir))
   }
-
   function activateRow() {
-    if (focusRow === "header") toggleTransparency()
+    if (focusRow === "settings") showSettings()
     else if (focusRow === "presets") setBoth(presets[presetIndex], false)
     else toggleTransparency()
   }
-
+  function showSettings() {
+    details = !details
+    if (details) Qt.callLater(function() { settingsContent.focusFirst() })
+    else keyCatcher.forceActiveFocus()
+  }
   function moveRow(dir) {
     var idx = rows.indexOf(focusRow)
     focusRow = rows[Math.max(0, Math.min(rows.length - 1, idx + dir))]
-  }
-
-  // ---------- estado persistente ----------
-
-  FileView {
-    id: stateFile
-    path: root.statePath
-    printErrors: false
-    // Uma instância por monitor: todas observam o mesmo arquivo e ficam em
-    // sincronia quando qualquer uma muda o valor.
-    watchChanges: true
-    onFileChanged: reload()
-    onLoaded: {
-      try {
-        var s = JSON.parse(text())
-        // Compatível com o formato antigo { percent, lastNonFull }.
-        var a = s.active !== undefined ? s.active : s.percent
-        var i = s.inactive !== undefined ? s.inactive : s.percent
-        var la = s.lastActive !== undefined ? s.lastActive : s.lastNonFull
-        var li = s.lastInactive !== undefined ? s.lastInactive : s.lastNonFull
-        if (la) root.lastActive = root.clamp(la)
-        if (li) root.lastInactive = root.clamp(li)
-        if (a) root.activePercent = root.clamp(a)
-        if (i) root.inactivePercent = root.clamp(i)
-      } catch (e) {}
-      if (!root.loaded) {
-        root.loaded = true
-        root.apply()
-      }
-    }
-    onLoadFailed: {
-      root.loaded = true
-      root.apply()
-    }
-  }
-
-  // `hyprctl reload` reseta a decoration; reaplica o valor salvo.
-  Connections {
-    target: Hyprland
-    function onRawEvent(event) {
-      if (event && event.name === "configreloaded") Qt.callLater(root.apply)
-    }
-  }
-
-  IpcHandler {
-    target: "omaopacity"
-    function up(): string { root.shift(root.step, true); return String(root.activePercent) }
-    function down(): string { root.shift(-root.step, true); return String(root.activePercent) }
-    function reset(): string { root.setPair(100, 100, true); return "100" }
-    function toggle(): string { root.toggleTransparency(); return String(root.activePercent) }
-    function set(value: string): string { root.setBoth(Number(value), true); return String(root.activePercent) }
-    function active(value: string): string { root.setPair(Number(value), root.inactivePercent, true); return String(root.activePercent) }
-    function inactive(value: string): string { root.setPair(root.activePercent, Number(value), true); return String(root.inactivePercent) }
-    function get(): string { return root.activePercent + " " + root.inactivePercent }
-    function open(): void { root.open() }
-    function close(): void { root.close() }
-    function panel(): void { root.toggle() }
   }
 
   // ---------- botão da barra ----------
@@ -210,8 +74,10 @@ Panel {
     anchors.fill: parent
     bar: root.bar
     text: root.icon()
+    labelText: manager.indicator ? Commons.I18n.formatNumber(root.activePercent) + "%" : ""
+    slotSize: manager.indicator ? Style.space(68) : Style.bar.iconSlot
     active: root.transparent
-    tooltipText: root.opened ? "" : "Opacidade: " + root.describe(root.activePercent, root.inactivePercent)
+    tooltipText: root.opened ? "" : manager.error !== "" ? strings.t("errorHint") : strings.t("tooltip").arg(root.describe(root.activePercent, root.inactivePercent))
     onPressed: function(b) {
       if (b === Qt.RightButton) root.toggleTransparency()
       else root.toggle()
@@ -233,11 +99,13 @@ Panel {
     open: root.opened
     focusTarget: keyCatcher
     contentWidth: panel.fittedContentWidth(Style.space(340))
-    contentHeight: panel.fittedContentHeight(panelColumn.implicitHeight, Style.space(480))
+    contentHeight: panel.fittedContentHeight(panelColumn.implicitHeight, Style.space(650))
 
     PanelKeyCatcher {
       id: keyCatcher
       anchors.fill: parent
+      blocked: root.details
+      Keys.onEscapePressed: { root.details = false; root.close() }
       onMoveRequested: function(dx, dy) {
         if (!root.cursorActive) { root.cursorActive = true; return }
         if (dy !== 0) root.moveRow(dy)
@@ -247,10 +115,29 @@ Panel {
       onCloseRequested: root.close()
       onTabRequested: function(direction) { root.switchPanel(direction) }
 
+      Flickable {
+        id: scrollArea
+        anchors.fill: parent
+        contentWidth: width
+        contentHeight: panelColumn.implicitHeight
+        clip: true
+        boundsBehavior: Flickable.StopAtBounds
+
       Column {
         id: panelColumn
-        width: parent.width
+        width: scrollArea.width
         spacing: Style.space(14)
+
+        Text {
+          width: parent.width
+          visible: manager.error !== "" || !manager.loaded
+          textFormat: Text.PlainText
+          wrapMode: Text.Wrap
+          text: manager.error !== "" ? strings.t("error").arg(manager.error) : strings.t("loading")
+          color: root.bar.foreground
+          font.family: root.bar.fontFamily
+          font.pixelSize: Style.font.caption
+        }
 
         // ---- Hero: ícone · título/estado · switch ----
         Item {
@@ -281,7 +168,7 @@ Panel {
 
             PanelToolTip {
               visible: powerSwitch.containsMouse
-              text: root.transparent ? "Deixar opaco" : "Restaurar transparência"
+              text: root.transparent ? strings.t("makeOpaque") : strings.t("restoreTransparency")
               fontFamily: root.bar.fontFamily
             }
           }
@@ -296,7 +183,8 @@ Panel {
             spacing: Style.space(2)
 
             Text {
-              text: "Opacidade"
+              textFormat: Text.PlainText
+              text: strings.t("title")
               color: root.bar.foreground
               font.family: root.bar.fontFamily
               font.pixelSize: Style.font.title
@@ -327,7 +215,7 @@ Panel {
 
         OpacityRow {
           id: activeRow
-          label: "JANELA ATIVA"
+          label: strings.t("active")
           row: "active"
           value: root.activePercent
           slider: activeSlider
@@ -353,7 +241,7 @@ Panel {
 
         OpacityRow {
           id: inactiveRow
-          label: "JANELAS INATIVAS"
+          label: strings.t("inactive")
           row: "inactive"
           value: root.inactivePercent
           slider: inactiveSlider
@@ -382,7 +270,7 @@ Panel {
           spacing: Style.space(8)
 
           PanelSectionHeader {
-            text: "PREDEFINIÇÕES"
+            text: strings.t("presets")
             foreground: root.bar.foreground
             fontFamily: root.bar.fontFamily
           }
@@ -393,7 +281,7 @@ Panel {
             spacing: Style.space(6)
             foreground: root.bar.foreground
             fontFamily: root.bar.fontFamily
-            options: root.presets.map(function(p) { return { value: String(p), label: p + "%" } })
+            options: root.presets.map(function(p) { return { value: String(p), label: Commons.I18n.formatNumber(p) + "%" } })
             value: root.activePercent === root.inactivePercent ? String(root.activePercent) : ""
             cursorIndex: root.cursorActive && root.focusRow === "presets" ? root.presetIndex : -1
             onChanged: function(v) { root.setBoth(Number(v), false) }
@@ -406,15 +294,36 @@ Panel {
           }
         }
 
+        Button {
+          width: parent.width
+          text: root.details ? strings.t("less") : strings.t("settings")
+          foreground: root.bar.foreground
+          fontFamily: root.bar.fontFamily
+          hasCursor: root.cursorActive && root.focusRow === "settings"
+          onClicked: root.showSettings()
+          onHovered: function(on) { if (on) { root.cursorActive = true; root.focusRow = "settings" } }
+        }
+        Settings {
+          id: settingsContent
+          width: parent.width
+          visible: root.details
+          bar: root.bar
+          manager: root.manager
+          strings: strings
+          scroller: scrollArea
+          onDone: root.showSettings()
+        }
+
         Text {
           width: parent.width
           textFormat: Text.PlainText
           wrapMode: Text.WordWrap
-          text: "Rodinha no ícone ajusta as duas · clique direito alterna 100%"
+          text: strings.t("hint")
           color: Qt.darker(root.bar.foreground, 1.6)
           font.family: root.bar.fontFamily
           font.pixelSize: Style.font.caption
         }
+      }
       }
     }
   }
@@ -448,7 +357,7 @@ Panel {
       Text {
         id: percent
         textFormat: Text.PlainText
-        text: (rowRoot.slider && rowRoot.slider.dragging ? Math.round(rowRoot.slider.liveValue) : rowRoot.value) + "%"
+        text: Commons.I18n.formatNumber(rowRoot.slider && rowRoot.slider.dragging ? Math.round(rowRoot.slider.liveValue) : rowRoot.value) + "%"
         color: Qt.darker(owner.bar.foreground, 1.4)
         font.family: owner.bar.fontFamily
         font.pixelSize: Style.font.caption
