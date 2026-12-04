@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.2.1 — 2026-12-04
+
+- Bound Hyprland's Lua opacity-rule registry across repeated edits, removals,
+  and reapplication, without adding effects to existing rules.
+- After a live upgrade from 1.2.0, the next normal Hyprland configuration
+  reload clears old disabled registrations. The plugin does not force a reload.
+
 ## 1.2.0 — 2026-12-01
 
 - Share one throttled controller across monitors and preserve the final slider

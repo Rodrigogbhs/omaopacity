@@ -14,7 +14,6 @@ import subprocess
 import sys
 import tempfile
 import time
-import uuid
 
 MAX_BYTES = 131072
 MAX_APPS = 32
@@ -289,18 +288,57 @@ class Hyprctl:
             if apps:
                 raise BackendError("unsupported-apps", "Application rules require the Lua named-rule API")
             return
-        # Create all new rules before disabling old ones, so a rejected new rule
-        # leaves the previous group intact. Handles affect only our own rules.
-        nonce = uuid.uuid4().hex
-        statements = ["local fresh = {}; local ok, err = pcall(function()"]
-        for index, (name, pair) in enumerate(apps.items()):
-            pattern = "^" + re.escape(name) + "$"
-            rule_name = "io.github.rodrigogbhs.omaopacity." + nonce + "." + str(index)
-            opacity = f'{pair["active"] / 100:.2f} override {pair["inactive"] / 100:.2f} override'
-            statements.append("fresh[#fresh+1] = hl.window_rule({ name = " + self.literal(rule_name) + ", match = { class = " + self.literal(pattern) + " }, opacity = " + self.literal(opacity) + " })")
-        statements.extend(["end); if not ok then for _, r in ipairs(fresh) do r:set_enabled(false) end; error(err) end;",
-                           "for _, r in ipairs(__omaopacity_rules or {}) do r:set_enabled(false) end; __omaopacity_rules = fresh"])
-        output = self.command("eval", "; ".join(statements))
+        # Hyprland retains disabled rules and appends effects when a name is
+        # reused. Share immutable effects by focus/value (at most 2 * 96),
+        # updating only the exact-class match lists of existing rules.
+        groups = {}
+        for name, pair in apps.items():
+            for focused, key in ((True, "active"), (False, "inactive")):
+                groups.setdefault((focused, pair[key]), []).append(re.escape(name))
+
+        definitions = []
+        for (focused, value), classes in sorted(groups.items()):
+            rule_name = f"io.github.rodrigogbhs.omaopacity.v2.{int(focused)}.{value}"
+            pattern = "^(?:" + "|".join(sorted(classes)) + ")$"
+            alpha = f"{value / 100:.2f} override"
+            # Two values preserve the existing fullscreen behavior: no override.
+            opacity = f"{alpha} {alpha}"
+            focus = "true" if focused else "false"
+            definitions.append(
+                f'{{ name = {self.literal(rule_name)}, match = {{ class = {self.literal(pattern)}, '
+                f'focus = {focus} }}, opacity = {self.literal(opacity)} }}'
+            )
+
+        # The pool lives in the compositor's Lua state and resets on reload.
+        # Mutating named rules via hl.window_rule schedules one refresh. Keep
+        # installed entries even after disabling them so no effect is re-added.
+        lua = """
+local desired = { %s }
+__omaopacity_pool = __omaopacity_pool or {}
+local pool = __omaopacity_pool
+local seen = {}
+for _, rule in ipairs(desired) do
+    seen[rule.name] = true
+    local current = pool[rule.name]
+    if current == nil then
+        hl.window_rule(rule)
+    elseif current ~= rule.match.class then
+        hl.window_rule({name = rule.name, match = rule.match})
+    end
+    pool[rule.name] = rule.match.class
+end
+for name, current in pairs(pool) do
+    if current and not seen[name] then
+        hl.window_rule({name = name, enabled = false})
+        pool[name] = false
+    end
+end
+-- Disable the active 1.2.0 generation on a live upgrade; already-disabled
+-- legacy registrations are discarded by the next normal config reload.
+for _, rule in ipairs(__omaopacity_rules or {}) do rule:set_enabled(false) end
+__omaopacity_rules = nil
+""" % ", ".join(definitions)
+        output = self.command("eval", lua)
         if output != "ok":
             raise BackendError("hyprctl-failed", output or "Missing Lua acknowledgement")
 

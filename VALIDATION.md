@@ -1,12 +1,26 @@
-# Validation of 1.2.0 — 2026-12-01
+# Validation
 
-## Environment
+## 1.2.1 — 2026-12-04
+
+- 65 local Python regression tests passed, including 230 repeated app edits and
+  a Lua lifecycle simulation that checks bounded registrations and effects.
+- Hyprland 0.56.2's real `--verify-config` Lua runtime accepted the generated
+  production rule updates. The test checked handle reuse, enable/disable state
+  after repeated value changes and removal/re-addition, and preservation of an
+  unrelated rule. The old backend failed the same check.
+- This configuration-only run did not open windows. Live focus transitions and
+  rendered opacity have not been independently verified for 1.2.1. The desktop
+  integration results below apply to 1.2.0.
+
+## 1.2.0 — 2026-12-01
+
+### Environment
 
 - Omarchy 4.5.0-3; Quickshell 0.3.2; Hyprland 0.56.2.
 - Local Python 3.15.2; CI targets Python 3.10 and 3.13.
 - Runtime QML checked with the installed Omarchy Commons/Ui and Qt 6.
 
-## Regression checks
+### Regression checks
 
 `python3 -m unittest discover -s tests -v` covers old-state migration, exact
 baseline restoration, first-install theme preservation, owned global/blur/app
@@ -35,7 +49,7 @@ buttons are constrained to the panel width and elide their labels.
 `omarchy plugin validate .` validates the root distribution contract. Python
 source compilation and `git diff --check` are also required before release.
 
-## Real compositor integration
+### Real compositor integration
 
 A separate nested Hyprland session used a private XDG runtime/config/state,
 a private D-Bus session, no imported user configuration, and an invalid libseat
@@ -64,7 +78,7 @@ Both backends also passed a real test-theme change from 93/81 to **96/84**:
 reload captured the new theme, reapply restored managed 80/65, and restore
 returned **96/84**, rather than the earlier baseline.
 
-## Limits
+### Limits
 
 These checks do not establish a minimum historical Omarchy version, certify
 all themes/GPUs, or test genuine physical multi-monitor hotplug. Multi-monitor

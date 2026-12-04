@@ -3,6 +3,8 @@ import importlib.util
 import json
 import os
 from pathlib import Path
+import re
+import shutil
 import stat
 import subprocess
 import tempfile
@@ -237,11 +239,105 @@ class BackendTests(unittest.TestCase):
         self.assertEqual(len(state["apps"]), 1)
         rule = self.mutate_calls()[-1][2]
         self.assertIn("__omaopacity_rules", rule)
-        self.assertIn("0.85 override 0.65 override", rule)
+        self.assertIn('focus = true }, opacity = "0.85 override 0.85 override"', rule)
+        self.assertIn('focus = false }, opacity = "0.65 override 0.65 override"', rule)
         self.assertIn('org\\\\.example\\\\.App\\\\+\\\\$\\\\(\\\\)', rule)
         state = self.run_action("remove-app", **{"class": 'org.example.App+$()"'})
         self.assertFalse(state["apps"])
-        self.assertIn("set_enabled(false)", self.mutate_calls()[-1][2])
+        self.assertIn("enabled = false", self.mutate_calls()[-1][2])
+
+    def test_repeated_edits_share_bounded_rule_names(self):
+        for step in range(230):
+            self.run_action("app", **{
+                "class": f"example.App{step % 10}",
+                "settings": {"min": 5},
+                "active": 5 + (step % 96),
+                "inactive": 100 - (step % 96),
+            })
+        chunks = [call[2] for call in self.mutate_calls()]
+        registered = set(re.findall(r'name = "([^"]+)"', "\n".join(chunks)))
+        self.assertEqual(registered, {
+            f"io.github.rodrigogbhs.omaopacity.v2.{focused}.{value}"
+            for focused in (0, 1) for value in range(5, 101)
+        })
+
+    @unittest.skipUnless(shutil.which("lua5.4") or shutil.which("lua") or shutil.which("texlua"),
+                         "Lua interpreter required for compositor lifecycle simulation")
+    def test_rule_lifecycle_executes_without_growing_registrations_or_effects(self):
+        # Mirror Hyprland 0.56: same name reuses the registration, match
+        # properties are replaced, but effects are appended if supplied again.
+        script = ["""
+local registry = { legacy = { enabled = true }, foreign = { enabled = true } }
+function registry.legacy:set_enabled(value) self.enabled = value end
+__omaopacity_rules = {registry.legacy}
+hl = { window_rule = function(def)
+    local rule = registry[def.name]
+    if not rule then
+        rule = { effects = {} }
+        registry[def.name] = rule
+    end
+    rule.enabled = def.enabled ~= false
+    if def.match then
+        rule.class = def.match.class
+        rule.focus = def.match.focus
+    end
+    if def.opacity then table.insert(rule.effects, def.opacity) end
+end }
+local function check(expected, registered)
+    local count, enabled = 0, 0
+    for name, rule in pairs(registry) do
+        if name ~= 'legacy' and name ~= 'foreign' then
+            count = count + 1
+            assert(#rule.effects == 1, 'effects accumulated')
+            if rule.enabled then
+                enabled = enabled + 1
+                local want = assert(expected[name], 'unexpected active rule: '..name)
+                assert(rule.focus == want[1] and rule.class == want[2] and rule.effects[1] == want[3])
+            end
+        end
+    end
+    local wanted = 0
+    for _ in pairs(expected) do wanted = wanted + 1 end
+    assert(enabled == wanted and count == registered)
+    assert(registry.foreign.enabled and not registry.legacy.enabled)
+end
+local prefix = 'io.github.rodrigogbhs.omaopacity.v2.'
+local a = {[prefix..'1.80'] = {true, '^(?:a)$', '0.80 override 0.80 override'},
+           [prefix..'0.60'] = {false, '^(?:a)$', '0.60 override 0.60 override'}}
+local b = {[prefix..'1.80'] = {true, '^(?:a|b)$', '0.80 override 0.80 override'},
+           [prefix..'0.60'] = {false, '^(?:a|b)$', '0.60 override 0.60 override'}}
+local changed = {[prefix..'1.95'] = {true, '^(?:a)$', '0.95 override 0.95 override'},
+                 [prefix..'0.44'] = {false, '^(?:a)$', '0.44 override 0.44 override'}}
+"""]
+
+        def step(action, expected, **kwargs):
+            first = len(self.mutate_calls())
+            self.run_action(action, **kwargs)
+            for _, _, code in self.mutate_calls()[first:]:
+                script.append("do\n" + code + "\nend")
+            script.append(expected)
+
+        step("app", "check(a, 2)", **{"class": "a", "active": 80, "inactive": 60})
+        step("app", "check(b, 2)", **{"class": "b", "active": 80, "inactive": 60})
+        step("remove-app", "check(a, 2)", **{"class": "b"})
+        for _ in range(10):
+            step("app", "check(changed, 4)", **{"class": "a", "active": 95, "inactive": 44})
+            step("app", "check(a, 4)", **{"class": "a", "active": 80, "inactive": 60})
+            step("reapply", "check(a, 4)")
+        step("restore", "check({}, 4)")
+        step("app", "check(a, 4)", **{"class": "a", "active": 80, "inactive": 60})
+        script.append("""
+for name in pairs(registry) do
+    if name ~= 'legacy' and name ~= 'foreign' then registry[name] = nil end
+end
+__omaopacity_pool = nil
+""")
+        step("reapply", "check(a, 2)")
+        file = self.home / "test-rule-pool.lua"
+        file.write_text("\n".join(script))
+        lua = shutil.which("lua5.4") or shutil.which("lua") or shutil.which("texlua")
+        result = subprocess.run([lua, str(file)], capture_output=True, text=True, timeout=10)
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
 
     def test_app_without_class_uses_active_window(self):
         state = self.run_action("app", active=85, inactive=65)

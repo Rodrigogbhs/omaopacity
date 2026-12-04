@@ -1,7 +1,7 @@
 # Official marketplace update
 
 - Plugin ID (unchanged): `io.github.rodrigogbhs.omaopacity`
-- Version: `1.2.0`
+- Version: `1.2.1`
 - Repository: https://github.com/Rodrigogbhs/omaopacity
 - Kind: `bar-widget`; root manifest: `manifest.json`; entry: `Panel.qml`
 - Existing marketplace category: `Appearance`
@@ -43,8 +43,8 @@ validate .`.
   blur and owned Lua application rules; native `omarchy-shell osd show` feedback.
 - Local storage: `$XDG_STATE_HOME/omaopacity` plus `.lock`, mode 0600, atomic
   replacement, fsync and bounded flock. Legacy state formats migrate.
-- Lua named application rules are disabled through their own retained handles;
-  no other application's rules are deleted. Legacy app rules are unavailable.
+- Lua app rules reuse a bounded set of named rules. Unused rules are disabled;
+  unrelated rules are left alone. Legacy app rules are unavailable.
 - Restore is explicit and acknowledged. There is no reliable asynchronous
   Omarchy removal hook; the user must restore and wait for idle/paused status
   before removal. This limitation and standalone recovery are documented in
