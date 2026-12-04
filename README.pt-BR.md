@@ -8,7 +8,13 @@ presets. **Perfis e configurações** abre os controles opcionais.
 
 ![Bandeja do OmaOpacity (interface 1.1)](preview.png)
 
-## Novidades da versão 1.2.0
+## Versão 1.2.1
+
+- Ajustes repetidos de opacidade por aplicativo não acumulam regras sem limite.
+  Após atualizar da versão 1.2.0, uma recarga normal da configuração do
+  Hyprland limpa os registros antigos desativados. O plugin não força a recarga.
+
+### Novidades introduzidas na versão 1.2.0
 
 - Um controlador e um alvo IPC compartilhados entre todos os monitores.
 - Ajustes agrupados em intervalos de 80 ms, preservando o último valor.

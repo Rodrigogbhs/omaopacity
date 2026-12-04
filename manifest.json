@@ -2,7 +2,7 @@
   "schemaVersion": 1,
   "id": "io.github.rodrigogbhs.omaopacity",
   "name": "OmaOpacity",
-  "version": "1.2.0",
+  "version": "1.2.1",
   "author": "Rodrigo Guimaraes",
   "license": "MIT",
   "description": "Window opacity with checked Hyprland transactions, profiles, safe restoration and optional Lua application rules.",

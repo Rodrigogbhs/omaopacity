@@ -8,7 +8,13 @@ its two sliders and presets; **Profiles & settings** opens the optional controls
 
 ![OmaOpacity tray (1.1 interface)](preview.png)
 
-## Version 1.2.0
+## Version 1.2.1
+
+- Repeated changes to per-app opacity no longer grow the rule registry without
+  bound. A normal Hyprland config reload after upgrading from 1.2.0 clears
+  old disabled registrations; the plugin never forces a reload.
+
+### Changes introduced in 1.2.0
 
 - One controller and one IPC target shared by every monitor.
 - Slider and scroll changes are coalesced in 80 ms windows, including the final

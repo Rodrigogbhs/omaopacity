@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 1.2.1 — 2026-12-04
 
 - Bound Hyprland's Lua opacity-rule registry across repeated edits, removals,
   and reapplication, without adding effects to existing rules.
