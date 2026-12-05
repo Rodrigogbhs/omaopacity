@@ -9,6 +9,7 @@ import math
 import os
 from pathlib import Path
 import re
+import selectors
 import stat
 import subprocess
 import sys
@@ -185,27 +186,61 @@ class Store:
                 os.unlink(path)
 
 
+def run_bounded(argv, *, timeout):
+    """Drain both pipes concurrently under one raw-byte and time budget."""
+    deadline = time.monotonic() + timeout
+    output = (bytearray(), bytearray())
+    remaining = MAX_BYTES
+    with selectors.DefaultSelector() as selector, subprocess.Popen(
+        argv, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+    ) as proc:
+        try:
+            for index, pipe in enumerate((proc.stdout, proc.stderr)):
+                selector.register(pipe, selectors.EVENT_READ, index)
+            while selector.get_map():
+                left = deadline - time.monotonic()
+                if left <= 0:
+                    raise subprocess.TimeoutExpired(argv, timeout)
+                for key, _ in selector.select(left):
+                    # A single extra byte distinguishes an exact-limit reply from overflow.
+                    chunk = os.read(key.fd, min(8192, remaining + 1))
+                    if not chunk:
+                        selector.unregister(key.fileobj)
+                    elif len(chunk) > remaining:
+                        raise BackendError("hyprctl-failed", "Response exceeds byte limit")
+                    else:
+                        output[key.data].extend(chunk)
+                        remaining -= len(chunk)
+            returncode = proc.wait(timeout=max(0, deadline - time.monotonic()))
+        finally:
+            if proc.poll() is None:
+                proc.kill()
+    return subprocess.CompletedProcess(argv, returncode, bytes(output[0]), bytes(output[1]))
+
+
 class Hyprctl:
     def __init__(self, backend="auto", runner=None):
         if backend not in ("auto", "lua", "hyprlang"):
             raise BackendError("invalid-input", "Invalid backend")
         self.backend = backend
-        self.runner = runner or subprocess.run
+        self.runner = runner or run_bounded
         self.capabilities = {}
 
     def command(self, *args, expect_json=False):
         try:
-            result = self.runner(["hyprctl", *args], capture_output=True, text=True, timeout=TIMEOUT, check=False)
+            result = self.runner(["hyprctl", *args], timeout=TIMEOUT)
         except subprocess.TimeoutExpired as exc:
             raise BackendError("hyprctl-timeout", "Hyprland did not respond within 2.5 seconds") from exc
         except OSError as exc:
             raise BackendError("hyprctl-unavailable", str(exc)) from exc
-        output = result.stdout.strip()
+        try:
+            output = result.stdout.decode("utf-8").strip()
+            diagnostic = result.stderr.decode("utf-8").strip()
+        except UnicodeDecodeError as exc:
+            raise BackendError("hyprctl-failed", "Invalid UTF-8 from Hyprland") from exc
         # Some hyprctl versions report IPC/Lua failures with a zero exit status.
-        if result.returncode != 0 or result.stderr.strip() or re.search(r"(?im)^(?:error|err:|unknown request|invalid |no such |couldn.t|failed|.*lua.*error)", output):
-            raise BackendError("hyprctl-failed", result.stderr.strip() or output or "Command failed")
-        if len(output) > MAX_BYTES:
-            raise BackendError("hyprctl-failed", "Response exceeds size limit")
+        if result.returncode != 0 or diagnostic or re.search(r"(?im)^(?:error|err:|unknown request|invalid |no such |couldn.t|failed|.*lua.*error)", output):
+            raise BackendError("hyprctl-failed", diagnostic or output or "Command failed")
         if expect_json:
             try:
                 return json.loads(output)
