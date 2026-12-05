@@ -7,6 +7,7 @@ import re
 import shutil
 import stat
 import subprocess
+import sys
 import tempfile
 import unittest
 from unittest.mock import patch
@@ -31,7 +32,7 @@ class FakeHyprctl:
         if self.fail:
             result = self.fail(args)
             if result is not None:
-                return result
+                return subprocess.CompletedProcess(argv, result.returncode, result.stdout.encode(), result.stderr.encode())
         output = "ok"
         if args[0] == "version":
             output = json.dumps({"tag": "v0.56.2"})
@@ -49,13 +50,71 @@ class FakeHyprctl:
             output = json.dumps({"class": "org.example.App"})
         elif args[0] == "--batch":
             output = "\n".join("ok" for _ in args[1].split(";"))
-        return subprocess.CompletedProcess(argv, 0, output, "")
+        return subprocess.CompletedProcess(argv, 0, output.encode(), b"")
 
     @staticmethod
     def assert_options(kwargs):
-        assert kwargs["timeout"] == 2.5
-        assert kwargs["capture_output"] and kwargs["text"]
-        assert "shell" not in kwargs
+        assert kwargs == {"timeout": 2.5}
+
+
+class BoundedCaptureTests(unittest.TestCase):
+    @staticmethod
+    def run_child(code, *, timeout=backend.TIMEOUT):
+        return backend.run_bounded([sys.executable, "-c", code], timeout=timeout)
+
+    def test_exact_limit_across_both_pipes_is_allowed(self):
+        count = backend.MAX_BYTES // 2
+        result = self.run_child(
+            f"import os; os.write(2, b'b' * {count}); os.write(1, b'a' * {count})"
+        )
+        self.assertEqual(result.returncode, 0)
+        self.assertEqual(result.stdout, b"a" * count)
+        self.assertEqual(result.stderr, b"b" * count)
+
+    def test_overflow_from_either_pipe_and_combined_is_rejected(self):
+        limit = backend.MAX_BYTES
+        for stdout, stderr in ((limit + 1, 0), (0, limit + 1), (limit // 2, limit // 2 + 1)):
+            with self.subTest(stdout=stdout, stderr=stderr):
+                with self.assertRaises(backend.BackendError) as caught:
+                    self.run_child(f"import os; os.write(2, b' ' * {stderr}); os.write(1, b' ' * {stdout})")
+                self.assertEqual(caught.exception.code, "hyprctl-failed")
+                self.assertIn("byte limit", caught.exception.detail)
+
+    def test_timeout_with_open_pipes_and_after_eof(self):
+        for close in ("", "os.close(1); os.close(2); "):
+            with self.subTest(close=close):
+                with self.assertRaises(subprocess.TimeoutExpired):
+                    self.run_child(f"import os,time; {close}time.sleep(10)", timeout=0.2)
+
+    def test_focused_window_metadata_obeys_budget_before_utf8_and_json(self):
+        prefix = '{"class":"kitty","title":"'
+        suffix = '"}'
+        count = backend.MAX_BYTES - len(prefix) - len(suffix)
+        for size in (count, count + 2):
+            with self.subTest(size=size):
+                # Each code point takes up two bytes, not one.
+                code = (
+                    f"import sys; sys.stdout.buffer.write({prefix.encode()!r} + "
+                    f"'é'.encode('utf-8') * {size // 2} + {b'x' * (size % 2)!r} + {suffix.encode()!r})"
+                )
+
+                def run(argv, *, timeout):
+                    self.assertEqual(argv, ["hyprctl", "activewindow", "-j"])
+                    return self.run_child(code, timeout=timeout)
+
+                ctl = backend.Hyprctl("lua", run)
+                if size == count:
+                    self.assertEqual(ctl.active_class(), "kitty")
+                else:
+                    with self.assertRaisesRegex(backend.BackendError, "byte limit"):
+                        ctl.active_class()
+
+    def test_invalid_utf8_is_an_error_before_json_parsing(self):
+        def run(argv, *, timeout):
+            return self.run_child("import os; os.write(1, bytes([255]))", timeout=timeout)
+
+        with self.assertRaisesRegex(backend.BackendError, "Invalid UTF-8"):
+            backend.Hyprctl("lua", run).active_class()
 
 
 class BackendTests(unittest.TestCase):

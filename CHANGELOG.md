@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.2.2 — 2026-12-05
+
+- Enforce a shared byte limit on both hyprctl output streams while reading,
+  before decoding or parsing the reply. The limit includes focused-window metadata.
+
 ## 1.2.1 — 2026-12-04
 
 - Bound Hyprland's Lua opacity-rule registry across repeated edits, removals,

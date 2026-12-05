@@ -8,7 +8,11 @@ presets. **Perfis e configurações** abre os controles opcionais.
 
 ![Bandeja do OmaOpacity (interface 1.1)](preview.png)
 
-## Versão 1.2.1
+## Versão 1.2.2
+
+- Limita a 128 KiB a saída combinada dos comandos do Hyprland durante a leitura, antes de decodificar o texto ou interpretar o JSON. Isso também vale para os dados da janela em foco.
+
+### Novidades introduzidas na versão 1.2.1
 
 - Ajustes repetidos de opacidade por aplicativo não acumulam regras sem limite.
   Após atualizar da versão 1.2.0, uma recarga normal da configuração do

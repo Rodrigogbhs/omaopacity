@@ -1,5 +1,13 @@
 # Validation
 
+## 1.2.2 — 2026-12-05
+
+- 70 local regression tests passed. New checks run subprocesses to verify a
+  shared stdout/stderr byte budget, overflow from either stream, timeout with
+  and without open pipes, invalid UTF-8 handling, and focused-window metadata
+  at and above the limit.
+- These checks exercise subprocess pipes without an active desktop session.
+
 ## 1.2.1 — 2026-12-04
 
 - 65 local Python regression tests passed, including 230 repeated app edits and

@@ -1,7 +1,7 @@
 # Official marketplace update
 
 - Plugin ID (unchanged): `io.github.rodrigogbhs.omaopacity`
-- Version: `1.2.1`
+- Version: `1.2.2`
 - Repository: https://github.com/Rodrigogbhs/omaopacity
 - Kind: `bar-widget`; root manifest: `manifest.json`; entry: `Panel.qml`
 - Existing marketplace category: `Appearance`
