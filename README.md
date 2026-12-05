@@ -8,7 +8,11 @@ its two sliders and presets; **Profiles & settings** opens the optional controls
 
 ![OmaOpacity tray (1.1 interface)](preview.png)
 
-## Version 1.2.1
+## Version 1.2.2
+
+- Bounds combined Hyprland command output to 128 KiB during reading, before text decoding or JSON parsing. This also covers focused-window metadata.
+
+### Changes introduced in 1.2.1
 
 - Repeated changes to per-app opacity no longer grow the rule registry without
   bound. A normal Hyprland config reload after upgrading from 1.2.0 clears
